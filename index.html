@@ -969,7 +969,9 @@ async function receiveShare() {
   await caches.delete('vv-teilen');
   await loadCities();
   const text = [info.title, info.text, info.url].filter(Boolean).join('\n');
-  const e = newEntry();
+  // nur Ort geteilt (z. B. aus Maps) und eben erst ein Foto ohne Ort geteilt: in diesen Eintrag
+  const recent = !files.length && live().filter(x => !x.Pos && (x.Fotos || []).length && Date.now() - (x.Erstellt || 0) < 30 * 60000).sort((a, b) => b.Erstellt - a.Erstellt)[0];
+  const e = recent || newEntry();
   const link = (text.match(/https?:\/\/\S+/) || [''])[0];
   if (link) e.Link = link;
   const ll = coordsOf(text);
