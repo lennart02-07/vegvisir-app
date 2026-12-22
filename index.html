@@ -772,11 +772,7 @@ function openEditor(e) {
   reise.oninput = () => { e.Reise = reise.value; changed(); };
   document.querySelectorAll('.minichips button').forEach(b => b.onclick = () => { reise.value = b.dataset.r; e.Reise = b.dataset.r; changed(); });
   $('#eText').oninput = ev => { e.Text = ev.target.value; changed(); };
-  $('#eLink').oninput = async ev => {
-    e.Link = ev.target.value; changed();
-    const ll = !e.Pos && coordsOf(e.Link);
-    if (ll) { await loadCities(); applyPlace(e, ll[0], ll[1], null, true); ort.value = e.Ort; showWhere(); changed(); refreshMapData(); flyTo(...fwd(e.Lon, e.Lat), Math.max(V.k, 6)); toast('Ort aus dem Link übernommen'); }
-  };
+  $('#eLink').oninput = ev => { e.Link = ev.target.value; changed(); };
   $('#eOpen').onclick = () => {
     let url = (e.Link || '').trim();
     if (!url) {
@@ -916,9 +912,8 @@ function fotoEditor(e, changed, showWhere) {
     const ph = ev.target.closest('.ph'); if (!ph) return;
     viewFoto(ph.dataset.f, () => { e.Fotos = e.Fotos.filter(x => x !== ph.dataset.f); changed(); paint(); renderList(); });
   };
-  file.onchange = () => { const files = [...file.files]; file.value = ''; addFiles(files); };
-  editorAddFiles = addFiles;
-  async function addFiles(files) {
+  file.onchange = async () => {
+    const files = [...file.files]; file.value = '';
     if (!files.length) return;
     await loadCities();
     let placed = false, dated = false, noPos = 0;
@@ -939,54 +934,7 @@ function fotoEditor(e, changed, showWhere) {
     changed(); paint();
     if (placed) { $('#eOrt').value = e.Ort; showWhere(); refreshMapData(); flyTo(...fwd(e.Lon, e.Lat), Math.max(V.k, 6)); toast('Ort und Datum aus dem Foto übernommen'); }
     else if (noPos && !e.Pos) toast('Das Foto enthält keinen Ort');
-  }
-}
-let editorAddFiles = null;
-
-// Koordinaten aus Google-Maps-Links oder geteiltem Text
-function coordsOf(s) {
-  s = decodeURIComponent(String(s || ''));
-  const ps = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(?:loc:)?(-?\d+\.\d+)[, ]+(-?\d+\.\d+)/, /\/(?:place|search|dir)\/(-?\d+\.\d+)[, ]+\+?(-?\d+\.\d+)/, /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/m];
-  for (const p of ps) { const m = p.exec(s); if (m) { const la = +m[1], lo = +m[2]; if (Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo)) return [lo, la]; } }
-  return null;
-}
-// Ort aus geteiltem Adresstext finden (z. B. „Pariser Platz, 10117 Berlin“)
-function cityInText(s) {
-  const words = norm(s).split(/[^a-z0-9äöü-]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w));
-  let best = null;
-  for (const c of G.cities) if ((words.includes(c.key) || words.includes(c.akey)) && (!best || c.pop > best.pop)) best = c;
-  return best;
-}
-async function receiveShare() {
-  let c, info;
-  try { c = await caches.open('vv-teilen'); const r = await c.match('./geteilt/info'); if (!r) return; info = await r.json(); } catch (x) { return; }
-  const files = [];
-  for (let i = 0; i < info.n; i++) {
-    const r = await c.match('./geteilt/' + i); if (!r) continue;
-    const b = await r.blob();
-    files.push(new File([b], decodeURIComponent(r.headers.get('X-Name') || '') || 'foto' + i + '.jpg', { type: b.type || 'image/jpeg' }));
-  }
-  await caches.delete('vv-teilen');
-  await loadCities();
-  const text = [info.title, info.text, info.url].filter(Boolean).join('\n');
-  // nur Ort geteilt (z. B. aus Maps) und eben erst ein Foto ohne Ort geteilt: in diesen Eintrag
-  const recent = !files.length && live().filter(x => !x.Pos && (x.Fotos || []).length && Date.now() - (x.Erstellt || 0) < 30 * 60000).sort((a, b) => b.Erstellt - a.Erstellt)[0];
-  const e = recent || newEntry();
-  const link = (text.match(/https?:\/\/\S+/) || [''])[0];
-  if (link) e.Link = link;
-  const ll = coordsOf(text);
-  if (ll) applyPlace(e, ll[0], ll[1], null, true);
-  else if (text && !files.length) {
-    const city = cityInText(text);
-    const first = text.split('\n').map(x => x.trim()).find(x => x && !/^https?:/.test(x)) || '';
-    if (city) { applyPlace(e, city.lon, city.lat, G.byA3[city.a3], false); e.Region = city.region; }
-    e.Ort = first.length <= 60 ? first : (city ? city.name : '');
-  }
-  touch(e); save();
-  show('karte');
-  openEditor(e);
-  if (files.length && editorAddFiles) await editorAddFiles(files);
-  else if (!e.Pos) toast('Kein Ort gefunden – bitte wählen');
+  };
 }
 let vDel = null, vArm = 0;
 function viewFoto(name, onDelete) {
@@ -1118,7 +1066,6 @@ $('#syncBtn').onclick = settingsSheet;
   renderAll();
   renderSync();
   if (location.hash === '#neu') { history.replaceState(null, '', './'); openEditor(newEntry()); }
-  if (/[?&]teilen=1/.test(location.search)) { history.replaceState(null, '', './'); receiveShare(); }
   sync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastOk > 30000) sync(); });
   window.addEventListener('online', () => sync());
